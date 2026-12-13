@@ -80,3 +80,28 @@ The packaging script validates the manifest. The release check tests the parsed 
 InnovPool sends `mining.notify` with nine fields. The miner validates the ID, full header, RandomX seed, network bits, first and last nonce, clean flag, integer share difficulty and 32-byte target. The header stores the 64-bit nonce at byte 77 in little-endian order. Each job spans one aligned 2³²-nonce interval. CPU threads vary the low word. Submitted shares keep the high word of the originating job even when a new template arrives. Accepted hashes are less than or equal to the effective target in big-endian order.
 
 For the pool's current wire format see the [InnovPool XLS protocol](https://xls.innovpool.com/docs/xls-pool-api.md) or the [alternate domain](https://xls.innovlab.cc/docs/xls-pool-api.md). Use the [Scruple mainnet implementation](https://github.com/scruple-money/scruple/tree/cdfa09f4f15dd4a365e2fd7685f5e944498e1061) when checking consensus behavior.
+
+## Reproduce the HiveOS executable
+
+The HiveOS Custom package and the Linux static x86-64 archive contain the same executable. The published tag was independently rebuilt in Alpine 3.23.8 for x86-64 with musl and GCC 15.2.0. For a fresh container, install these prerequisites as the container administrator.
+
+```sh
+apk add --no-cache bash git wget coreutils build-base cmake autoconf automake libtool linux-headers openssl openssl-dev perl python3 ca-certificates
+```
+
+Use a regular build user with an empty, writable `/work`. Put the repository root directly there. The dependency scripts embed absolute hwloc header paths. A build in `/work/src` passed the tests but produced a different executable digest. For the v6.27.0-xls.3 comparison, use the commands below with Bash, network access to the upstream dependencies and no existing dependency tree.
+
+```bash
+set -euo pipefail
+cd /work
+git clone --branch v6.27.0-xls.3 --depth 1 https://github.com/getrigeos/xmrig-xls.git .
+test "$(git rev-parse HEAD)" = 4a6eea94b8c17388f7dedc1b9b564aff84033cca
+unset XMRIG_DEPS
+JOBS=3 bash packaging/build.sh linux-static
+export XMRIG_XLS="$PWD/build/xls/linux-static/xmrig-xls"
+python3 -B tests/xls/test_xls.py -v
+expected=2ac9856c85f635668bf7c6a7bad535be29549ace5982cbab45be809bdaafd920
+printf '%s  %s\n' "$expected" "$XMRIG_XLS" | sha256sum -c -
+```
+
+The SHA-256 above is for the executable inside both packages. Use the [release checksums](https://github.com/getrigeos/xmrig-xls/releases/download/v6.27.0-xls.3/SHA256SUMS) to verify the archives themselves. This result applies to the stated toolchain and path. Other environments may produce different bytes.

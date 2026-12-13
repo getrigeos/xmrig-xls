@@ -89,3 +89,26 @@ tar -tvzf "$pkg" | grep -E '/(h-(config|run|stats)\.sh|xmrig-xls)$'
 ```
 
 目录列表应只有 `xmrig-xls`。若提示 `Custom miner name should be`，先核对 **Miner name** 和安装 URL 的最后一段，再检查清单与目录名是否一致。安装链接应直接以本版文件名结束。所有配置核对通过后，再看矿机日志和池端有效份额。
+
+## 从公开源码复现 HiveOS 程序
+
+这一步供自行编译或审计发行版的人使用。普通矿工直接按上面的步骤导入飞行表即可。
+
+本版在全新的 Alpine 3.23.8 x86-64 环境中使用 GCC 15.2.0 和 musl 复验。构建依赖包括 Bash、Git、GNU wget、coreutils、CMake、make、GCC、G++、binutils、autoconf、automake、libtool、Linux 头文件、Perl、OpenSSL、CA 证书和 Python 3。完整环境说明见[编译文档](build.md#reproduce-the-hiveos-executable)。
+
+在一次性构建环境中，准备当前用户可写的空目录 `/work`，将仓库根目录放在这里。使用全新检出，不设置 `XMRIG_DEPS`，脚本会按 XMRig 上游流程下载依赖并核对校验值。以下命令使用 Bash。
+
+```bash
+set -euo pipefail
+cd /work
+git clone --branch v6.27.0-xls.3 --depth 1 https://github.com/getrigeos/xmrig-xls.git .
+test "$(git rev-parse HEAD)" = 4a6eea94b8c17388f7dedc1b9b564aff84033cca
+unset XMRIG_DEPS
+JOBS=3 bash packaging/build.sh linux-static
+export XMRIG_XLS="$PWD/build/xls/linux-static/xmrig-xls"
+python3 -B tests/xls/test_xls.py -v
+expected=2ac9856c85f635668bf7c6a7bad535be29549ace5982cbab45be809bdaafd920
+printf '%s  %s\n' "$expected" "$XMRIG_XLS" | sha256sum -c -
+```
+
+此处的 SHA-256 是 `xmrig-xls/xmrig-xls` 程序的校验值，外层 `.tar.gz` 使用 Release 中的 `SHA256SUMS` 核对。复测时，同一源码从 `/work/src` 构建通过了测试，但 hwloc 在程序中保留了不同的头文件路径。使用 `/work` 重新构建后，程序与本版 Linux 静态包和 HiveOS 安装包中的程序逐字节一致。其他工具链和编译目录可能产生不同的校验值。
