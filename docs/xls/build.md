@@ -1,5 +1,7 @@
 # Building XMRig-XLS
 
+[HiveOS 安装教程、命名规则和发布检查](hiveos.zh-CN.md) · [Tagged miner source](https://github.com/getrigeos/xmrig-xls/tree/v6.27.0-xls.3)
+
 The reference is [XMRig v6.27.0](https://github.com/xmrig/xmrig/tree/be97bc8f864fdd94b1c336c8ee62136578f0b080). This project maintains the XLS protocol in the public [getrigeos/xmrig-xls](https://github.com/getrigeos/xmrig-xls) fork. The reference CPU profile selection, cache detection, RandomX kernel, MSR implementation, compiler flags, dependency scripts and developer donation are unchanged. The CPU worker checks XLS results against the 256-bit Scruple target. GPU backends are disabled because XLS work validation is implemented for CPU workers. The Windows package omits MSR support and kernel drivers.
 
 Use a clean checkout for each target. The packaging wrapper delegates to the original CMake project, takes the version from the repo and never uses `-march=native`. Dependencies are libuv 1.53.0, hwloc 2.15.0 and OpenSSL 3.5.9.
@@ -61,6 +63,17 @@ python3 -B tests/xls/check_release.py release
 ```
 
 The desktop packages include a versioned directory, `config.json`, executable, license files, README, examples and `SHA256SUMS`. The CPU and RandomX fields come from `src/config.json`. Only the pool entries are replaced. Check hashes before editing or starting the miner, which can save an automatic CPU profile. The [HiveOS Custom miner](https://github.com/minershive/hiveos-linux/blob/master/hive/miners/custom/README.md) archive has a fixed top-level directory `xmrig-xls` and a version without hyphens. HiveOS supplies its own configuration.
+
+## HiveOS package naming and publication
+
+The [HiveOS packaging guide](https://github.com/minershive/hiveos-linux/blob/master/hive/miners/custom/README.md#packaging) defines a versioned filename as `<miner>-<version>.tar.gz`. The [installer](https://github.com/minershive/hiveos-linux/blob/72cae73d1f2788b999df30773091cad72e068de7/hive/miners/custom/custom-get#L21-L26) splits the stem at the last hyphen. The [flight sheet handler](https://github.com/minershive/hiveos-linux/blob/72cae73d1f2788b999df30773091cad72e068de7/hive/miners/custom/h-config.sh) checks the detected miner name.
+
+* Keep `xmrig-xls` in the flight sheet, the top-level directory and `CUSTOM_NAME`.
+* Keep the Git tag `v6.27.0-xls.3` and runtime version `6.27.0-xls.3`. In the package version only, replace hyphens with underscores. Use `CUSTOM_VERSION=6.27.0_xls.3`.
+* Publish [xmrig-xls-6.27.0_xls.3.tar.gz](https://github.com/getrigeos/xmrig-xls/releases/download/v6.27.0-xls.3/xmrig-xls-6.27.0_xls.3.tar.gz). Use this exact basename at the end of the installation URL. Keep `h-config.sh`, `h-run.sh`, `h-stats.sh` and `xmrig-xls` executable.
+* Commit all source and packaging changes to the public fork. Build from that commit, tag it, and publish the archives together with `SHA256SUMS`. Check the downloaded assets and the source link before changing the pool guide and flight sheets.
+
+The packaging script validates the manifest. The release check tests the parsed archive name, directory layout, mode bits, configuration path and executable hash against the static Linux build.
 
 ## Protocol
 

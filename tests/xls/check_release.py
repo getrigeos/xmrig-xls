@@ -86,6 +86,13 @@ def check(root):
                     assert pool['tls'] and pool['sni'] and pool['pass'] == 'x'
                     assert pool['coin'] == 'XLS' and pool['user'] == 'YOUR_XSL_ADDRESS.rig1'
         if name == hive:
+            # HiveOS obtains the miner name and version from the final URL component.
+            miner, package_version = name[:-len('.tar.gz')].rsplit('-', 1)
+            assert miner == 'xmrig-xls' and package_version == version.replace('-', '_')
+            values = files['h-manifest.conf'].decode('utf-8').splitlines()
+            for key, value in [('CUSTOM_NAME', miner), ('CUSTOM_VERSION', package_version),
+                               ('CUSTOM_CONFIG_FILENAME', '/hive/miners/custom/' + miner + '/config.json')]:
+                assert [line for line in values if line.startswith(key + '=')] == [key + '=' + value]
             for part in ('h-manifest.conf', 'h-config.sh', 'h-run.sh', 'h-stats.sh', 'hive.py'):
                 expected.add(part)
                 assert files[part] == (base/'packaging/hiveos'/part).read_bytes()

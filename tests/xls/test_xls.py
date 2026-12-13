@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import random
+import runpy
 import socket
 import ssl
 import subprocess
@@ -52,6 +53,27 @@ class TargetTests(unittest.TestCase):
 
 
 class HiveTests(unittest.TestCase):
+    def test_package_name(self):
+        package = runpy.run_path(str(ROOT / 'packaging/build-release.py'))['hive_package']
+        version = json.loads((ROOT / 'package.json').read_text())['version']
+        manifest = (ROOT / 'packaging/hiveos/h-manifest.conf').read_text()
+        name = package(version, manifest)
+        self.assertEqual(name, 'xmrig-xls-' + version.replace('-', '_') + '.tar.gz')
+        miner, detected = name[:-len('.tar.gz')].rsplit('-', 1)
+        self.assertEqual(miner, 'xmrig-xls')
+        self.assertEqual(detected, version.replace('-', '_'))
+        self.assertNotIn('-', detected)
+        for bad in (manifest.replace('CUSTOM_NAME=xmrig-xls', 'CUSTOM_NAME=xmrig'),
+                    manifest.replace('CUSTOM_VERSION=', 'CUSTOM_VERSION=wrong-'),
+                    manifest.replace('/custom/xmrig-xls/', '/custom/xmrig/'),
+                    manifest + '\nCUSTOM_NAME=second\n',
+                    manifest + '\nexport CUSTOM_VERSION=second\n'):
+            with self.assertRaises(ValueError):
+                package(version, bad)
+        for invalid in ('../build', '6.27.0 xls', '6.27.0?download=1', ''):
+            with self.assertRaises(ValueError):
+                package(invalid, manifest)
+
     def test_hive(self):
         for domain in ('innovpool.com', 'innovlab.cc'):
             for port, (mode, tls) in hive.CHANNELS.items():

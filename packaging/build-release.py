@@ -6,6 +6,7 @@ import gzip
 import hashlib
 import io
 import json
+import re
 from pathlib import Path
 import struct
 import tarfile
@@ -14,12 +15,34 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = json.loads((ROOT / 'package.json').read_bytes())['version']
 BASE = 'xmrig-xls-' + VERSION
-HIVE = VERSION.replace('-', '_')
+HIVE_NAME = 'xmrig-xls'
 STAMP = 1797120000
 LINUX = ('linux-static-x64', 'jammy-x64', 'noble-x64', 'resolute-x64')
 MAC = ('macos-arm64', 'macos-x64')
 WINDOWS = 'windows-gcc-x64'
 TARGETS = LINUX + MAC + (WINDOWS,)
+
+
+def hive_package(version, manifest):
+    """Match HiveOS custom-get and h-config.sh, which split at the last hyphen."""
+    package_version = version.replace('-', '_')
+    if not re.fullmatch(r'[0-9][A-Za-z0-9._]*', package_version):
+        raise ValueError('Unexpected XMRig-XLS release version')
+    archive = HIVE_NAME + '-' + package_version + '.tar.gz'
+    name, separator, detected = archive[:-7].rpartition('-')
+    if not separator or name != HIVE_NAME or detected != package_version:
+        raise ValueError('HiveOS cannot detect the expected miner and version')
+    expected = {
+        'CUSTOM_NAME': name,
+        'CUSTOM_VERSION': detected,
+        'CUSTOM_CONFIG_FILENAME': '/hive/miners/custom/' + name + '/config.json',
+    }
+    for key, value in expected.items():
+        entries = [line.strip() for line in manifest.splitlines()
+                   if re.match(r'^\s*(?:export\s+)?' + key + r'\s*=', line)]
+        if entries != [key + '=' + value]:
+            raise ValueError('HiveOS manifest must set ' + key + '=' + value + ' exactly once')
+    return archive
 
 
 def digest(data):
@@ -98,8 +121,10 @@ def main():
         parser.error('Source version mismatch')
     if any(('k%sDonateLevel = 1;' % k) not in (ROOT/'src/donate.h').read_text() for k in ('Default', 'Minimum')):
         parser.error('Only the public build may be packaged')
-    if ('CUSTOM_VERSION=' + HIVE + '\n') not in (ROOT/'packaging/hiveos/h-manifest.conf').read_text():
-        parser.error('HiveOS version mismatch')
+    try:
+        hive_archive = hive_package(VERSION, (ROOT / 'packaging/hiveos/h-manifest.conf').read_text())
+    except ValueError as exc:
+        parser.error(str(exc))
     files = {
         'LICENSE': (ROOT / 'LICENSE').read_bytes(),
         'README.md': (ROOT / 'README.md').read_bytes(),
@@ -132,7 +157,7 @@ def main():
             for entry in ('h-manifest.conf', 'h-config.sh', 'h-run.sh', 'h-stats.sh', 'hive.py'):
                 hive[entry] = (ROOT / 'packaging/hiveos' / entry).read_bytes()
             hive['SHA256SUMS'] = sums(hive)
-            artifacts['xmrig-xls-' + HIVE + '.tar.gz'] = tarball('xmrig-xls', hive)
+            artifacts[hive_archive] = tarball(HIVE_NAME, hive)
     args.out.mkdir(exist_ok=True, parents=True)
     for name, data in artifacts.items():
         (args.out / name).write_bytes(data)
