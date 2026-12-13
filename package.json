@@ -1,6 +1,6 @@
 {
   "name": "xmrig-xls",
-  "version": "6.27.0-xls.1",
+  "version": "6.27.0-xls.2",
   "description": "XMRig-XLS CPU miner for Scruple on InnovPool",
   "main": "index.js",
   "directories": {

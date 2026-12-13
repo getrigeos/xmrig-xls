@@ -5,7 +5,7 @@ The base is [XMRig v6.27.0](https://github.com/xmrig/xmrig/tree/be97bc8f864fdd94
 ## Build
 
 ```sh
-git clone --branch v6.27.0-xls.1 https://github.com/getrigeos/xmrig-xls.git
+git clone --branch v6.27.0-xls.2 https://github.com/getrigeos/xmrig-xls.git
 cd xmrig-xls
 bash packaging/build.sh linux
 bash packaging/build.sh windows
@@ -21,6 +21,8 @@ Linux release binaries were built with GCC 9.3 and an Ubuntu 20.04 sysroot. Use 
 XMRIG_XLS="$PWD/build/xls/linux/client/xmrig-xls" python3 -B tests/xls/test_xls.py
 ```
 
+Use a host with the OpenSSL command line and Python SSL support. The loopback TLS test verifies the requested server name and accepts a trusted local certificate. Both an untrusted issuer and a different hostname must fail before subscription.
+
 The test suite compares the miner's target calculation to Python integers, checks interval boundaries and malformed jobs, validates both wallet types, and checks HiveOS payout modes, telemetry and backups. The loopback fixture uses a synthetic address, a local TCP socket and one CPU thread. It requires the Linux binary. Omitting `XMRIG_XLS` skips the loopback case.
 
 ## Package
@@ -33,7 +35,7 @@ python3 -B packaging/build-release.py \
 (cd build/xls/release && sha256sum -c SHA256SUMS.txt)
 ```
 
-The HiveOS package uses `xmrig-xls-6.27.0_xls.1.tar.gz`. Its version segment has no hyphens because the HiveOS custom installer splits the archive name at the last hyphen. The extracted top-level directory and the Custom miner field are both `xmrig-xls`. See the [HiveOS custom miner interface](https://github.com/minershive/hiveos-linux/blob/master/hive/miners/custom/README.md).
+The HiveOS package uses `xmrig-xls-6.27.0_xls.2.tar.gz`. Its version segment has no hyphens because the HiveOS custom installer splits the archive name at the last hyphen. The extracted top-level directory and the Custom miner field are both `xmrig-xls`. See the [HiveOS custom miner interface](https://github.com/minershive/hiveos-linux/blob/master/hive/miners/custom/README.md).
 
 ## Protocol
 

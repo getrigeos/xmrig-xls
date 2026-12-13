@@ -606,6 +606,13 @@ void xmrig::Client::connect(const sockaddr *addr)
 }
 
 
+bool xmrig::Client::isXlsPool() const
+{
+    return m_pool.coin() == Coin::SCRUPLE ||
+        (m_user.data() && (strncasecmp(m_user.data(), "xsl1p", 5) == 0 || strncasecmp(m_user.data(), "xsl1z", 5) == 0));
+}
+
+
 void xmrig::Client::handshake()
 {
     if (m_socks5) {
@@ -616,7 +623,11 @@ void xmrig::Client::handshake()
     if (isTLS()) {
         m_expire = Chrono::steadyMSecs() + kResponseTimeout;
 
-        m_tls->handshake(m_pool.isSNI() ? m_pool.host().data() : nullptr);
+        // Select the certificate for the requested domain even with a CLI-only pool.
+        const bool xls = isXlsPool();
+        if (!m_tls->handshake((xls || m_pool.isSNI()) ? m_pool.host().data() : nullptr, xls)) {
+            close();
+        }
     }
     else
 #   endif
@@ -648,8 +659,7 @@ void xmrig::Client::login()
     using namespace rapidjson;
     m_results.clear();
     m_xlsState = XlsState::Off;
-    if (m_pool.coin() == Coin::SCRUPLE ||
-        (m_user.data() && (strncasecmp(m_user.data(), "xsl1p", 5) == 0 || strncasecmp(m_user.data(), "xsl1z", 5) == 0))) {
+    if (isXlsPool()) {
         loginXls();
         return;
     }

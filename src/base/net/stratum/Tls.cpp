@@ -30,6 +30,42 @@
 
 #include <cassert>
 #include <openssl/ssl.h>
+#include <openssl/err.h>
+#include <openssl/x509v3.h>
+#include <cstdlib>
+#include <initializer_list>
+
+
+namespace {
+
+bool loadSystemRoots(SSL_CTX *ctx)
+{
+    // Honor a configured CA bundle, including private PKI installations.
+    const char *file = std::getenv("SSL_CERT_FILE");
+    if (file && *file) {
+        return SSL_CTX_load_verify_locations(ctx, file, nullptr) == 1;
+    }
+
+#   ifdef _WIN32
+#   if OPENSSL_VERSION_NUMBER >= 0x30200000L && !defined(LIBRESSL_VERSION_NUMBER)
+    return SSL_CTX_load_verify_store(ctx, "org.openssl.winstore:") == 1;
+#   else
+    return SSL_CTX_set_default_verify_paths(ctx) == 1;
+#   endif
+#   else
+    // Static OpenSSL builds can have a different compiled-in prefix from the OS.
+    for (const char *path : { "/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/cert.pem" }) {
+        if (SSL_CTX_load_verify_locations(ctx, path, nullptr) == 1) {
+            return true;
+        }
+        ERR_clear_error();
+    }
+
+    return SSL_CTX_set_default_verify_paths(ctx) == 1;
+#   endif
+}
+
+} // namespace
 
 
 xmrig::Client::Tls::Tls(Client *client) :
@@ -57,25 +93,49 @@ xmrig::Client::Tls::~Tls()
     if (m_ssl) {
         SSL_free(m_ssl);
     }
+    else {
+        BIO_free(m_read);
+        BIO_free(m_write);
+    }
 }
 
 
-bool xmrig::Client::Tls::handshake(const char* servername)
+bool xmrig::Client::Tls::handshake(const char *servername, bool verifyPeer)
 {
-    m_ssl = SSL_new(m_ctx);
-    assert(m_ssl != nullptr);
-
-    if (!m_ssl) {
+    if (!m_ctx || !m_read || !m_write) {
         return false;
     }
 
-    if (servername) {
-        SSL_set_tlsext_host_name(m_ssl, servername);
+    if (verifyPeer) {
+        if (!servername || !*servername || !loadSystemRoots(m_ctx)) {
+            LOG_ERR("[%s] cannot load trusted CA certificates for XLS", m_client->url());
+            return false;
+        }
+        SSL_CTX_set_verify(m_ctx, SSL_VERIFY_PEER, nullptr);
+    }
+
+    m_ssl = SSL_new(m_ctx);
+    if (!m_ssl) {
+        return false;
+    }
+    SSL_set_bio(m_ssl, m_read, m_write);
+
+    if (servername && SSL_set_tlsext_host_name(m_ssl, servername) != 1) {
+        return false;
+    }
+    if (verifyPeer) {
+        SSL_set_hostflags(m_ssl, X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS);
+        if (SSL_set1_host(m_ssl, servername) != 1) {
+            return false;
+        }
     }
 
     SSL_set_connect_state(m_ssl);
-    SSL_set_bio(m_ssl, m_read, m_write);
-    SSL_do_handshake(m_ssl);
+    ERR_clear_error();
+    const int rc = SSL_do_handshake(m_ssl);
+    if (rc != 1 && SSL_get_error(m_ssl, rc) != SSL_ERROR_WANT_READ) {
+        return false;
+    }
 
     return send();
 }
@@ -106,6 +166,7 @@ void xmrig::Client::Tls::read(const char *data, size_t size)
     BIO_write(m_read, data, size);
 
     if (!SSL_is_init_finished(m_ssl)) {
+        ERR_clear_error();
         const int rc = SSL_connect(m_ssl);
 
         if (rc < 0 && SSL_get_error(m_ssl, rc) == SSL_ERROR_WANT_READ) {
@@ -126,9 +187,15 @@ void xmrig::Client::Tls::read(const char *data, size_t size)
             X509_free(cert);
             m_ready = true;
             m_client->login();
-      }
+        }
+        else {
+            const long reason = SSL_get_verify_result(m_ssl);
+            LOG_ERR("[%s] TLS handshake failed: %s", m_client->url(),
+                    reason == X509_V_OK ? "connection closed or protocol error" : X509_verify_cert_error_string(reason));
+            m_client->close();
+        }
 
-      return;
+        return;
     }
 
     static char buf[16384]{};

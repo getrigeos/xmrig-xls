@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import random
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -80,7 +81,7 @@ class HiveTests(unittest.TestCase):
                         hive.configure(dict(env, WAL=fixture_address(version)[:-1] + 'b'))
 
     def test_agent(self):
-        khs, stats = hive.hive_sample(dict(version='6.27.0-xls.1', algo='rx/0', uptime=9,
+        khs, stats = hive.hive_sample(dict(version='6.27.0-xls.2', algo='rx/0', uptime=9,
                                             hashrate={'total': [76019.9]}, results={'shares_good': 7, 'shares_total': 8})).split(' ', 1)
         self.assertAlmostEqual(float(khs), 76.0199)
         self.assertEqual(json.loads(stats)['ar'], [7, 1])
@@ -88,6 +89,54 @@ class HiveTests(unittest.TestCase):
 
 @unittest.skipUnless(os.getenv('XMRIG_XLS'), 'Set XMRIG_XLS to run the loopback protocol test')
 class WireTests(unittest.TestCase):
+    def test_tls_identity(self):
+        binary = str(Path(os.environ['XMRIG_XLS']).resolve())
+        with tempfile.TemporaryDirectory() as temp:
+            def certificate(name):
+                key, crt = (str(Path(temp) / (name + ext)) for ext in ('.key', '.crt'))
+                subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+                                '-keyout', key, '-out', crt, '-days', '1', '-subj', '/CN=' + name,
+                                '-addext', 'subjectAltName=DNS:' + name], check=True,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                return crt, key
+
+            localhost = certificate('localhost')
+            other = certificate('other.invalid')
+            for cert, trust, valid in [(localhost, localhost, True), (other, other, False), (localhost, other, False)]:
+                with self.subTest(cert=cert[0], trust=trust[0]), socket.socket() as server:
+                    names = []
+                    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                    context.load_cert_chain(*cert)
+                    context.set_servername_callback(lambda sock, name, ctx: names.append(name))
+                    server.bind(('127.0.0.1', 0))
+                    server.listen()
+                    server.settimeout(12)
+                    miner = subprocess.Popen([binary, '-4', '-o', 'stratum+ssl://localhost:%d' % server.getsockname()[1],
+                                              '--coin=xls', '-u', fixture_address() + '.tls', '-p', 'x',
+                                              '-t', '1', '--randomx-mode=light', '--no-huge-pages',
+                                              '--randomx-wrmsr=-1', '--no-color', '--no-title'], cwd=temp,
+                                             env=dict(os.environ, SSL_CERT_FILE=trust[0]), stdin=subprocess.DEVNULL,
+                                             stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+                    try:
+                        conn, _ = server.accept()
+                        conn.settimeout(8)
+                        with conn:
+                            if valid:
+                                with context.wrap_socket(conn, server_side=True) as tls, tls.makefile('rb') as reader:
+                                    self.assertEqual(json.loads(reader.readline())['method'], 'mining.subscribe')
+                            else:
+                                with self.assertRaises((ssl.SSLError, ConnectionResetError)):
+                                    with context.wrap_socket(conn, server_side=True):
+                                        self.fail('miner accepted an untrusted or mismatched certificate')
+                        self.assertEqual(names, ['localhost'])
+                    finally:
+                        miner.terminate()
+                        try:
+                            miner.wait(timeout=5)
+                        except subprocess.TimeoutExpired:
+                            miner.kill()
+                            miner.wait()
+
     def test_wire(self):
         binary = str(Path(os.environ['XMRIG_XLS']).resolve())
         with socket.socket() as server, tempfile.TemporaryDirectory() as temp:

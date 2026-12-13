@@ -3,11 +3,13 @@
 A CPU miner for Scruple on InnovPool, based on [XMRig 6.27.0](https://github.com/xmrig/xmrig/tree/v6.27.0).
 InnovPool labels the miner and pool **XLS**. The network asset and wallet use **XSL**.
 
-[Download v6.27.0-xls.1](https://github.com/getrigeos/xmrig-xls/releases/tag/v6.27.0-xls.1) · [Start mining](https://xls.innovpool.com/#start) · [Alternate site](https://xls.innovlab.cc/#start) · [Build and tests](docs/xls/build.md)
+[Download v6.27.0-xls.2](https://github.com/getrigeos/xmrig-xls/releases/tag/v6.27.0-xls.2) · [Start mining](https://xls.innovpool.com/#start) · [Alternate site](https://xls.innovlab.cc/#start) · [Build and tests](docs/xls/build.md)
 
 ## Quick start
 
 Choose a package from the release and compare its SHA-256 hash with `SHA256SUMS.txt`. Linux requires x86-64 and glibc 2.29 or later. Windows x64 is packaged without a kernel driver. The public build keeps the upstream 1% developer donation. Pool fees are separate and shown on the pool site.
+
+Use TLS for every pool, including backups. XLS TLS connections send the pool hostname (SNI) and check the certificate chain and hostname before sending your login. Keep the machine clock and system CA certificates current. Linux uses the system CA bundle and the Windows release uses the Windows root store. Set `SSL_CERT_FILE` only if you manage a separate trusted PEM bundle.
 
 Replace `YOUR_XSL_ADDRESS` with the public mainnet address from your own wallet. Valid addresses start with `xsl1p` or `xsl1z`. Never give a miner a private key or recovery phrase.
 
@@ -42,7 +44,7 @@ The [command generator](https://xls.innovpool.com/#start) lists the other region
 2. In HiveOS open Flight Sheets, use **Import from Clipboard** or the file import option, select a wallet for XLS with your XSL mainnet address, save and apply the sheet to a rig.
 3. Check the worker name and accepted shares. The template uses `%WAL%.%WORKER_NAME%`. No wallet ID is embedded in the template.
 
-For manual installation select Custom, miner name `xmrig-xls`, algorithm `randomx`, password `x` and the [HiveOS package](https://github.com/getrigeos/xmrig-xls/releases/download/v6.27.0-xls.1/xmrig-xls-6.27.0_xls.1.tar.gz). Put one pool URL per line. Use the same payout mode throughout. Leave extra configuration empty for automatic CPU detection. Supported overrides include `--threads=8`, `--cpu-max-threads-hint=75`, `--randomx-mode=light`, `--no-huge-pages`, `--randomx-no-numa` and `--randomx-wrmsr=-1`. The monitoring API is restricted to 127.0.0.1 on port 17888. HiveOS reports aggregate CPU hashrate and accepted/rejected shares.
+For manual installation select Custom, miner name `xmrig-xls`, algorithm `randomx`, password `x` and the [HiveOS package](https://github.com/getrigeos/xmrig-xls/releases/download/v6.27.0-xls.2/xmrig-xls-6.27.0_xls.2.tar.gz). Put one pool URL per line. Use the same payout mode throughout. Leave extra configuration empty for automatic CPU detection. Supported overrides include `--threads=8`, `--cpu-max-threads-hint=75`, `--randomx-mode=light`, `--no-huge-pages`, `--randomx-no-numa` and `--randomx-wrmsr=-1`. The monitoring API is restricted to 127.0.0.1 on port 17888. HiveOS reports aggregate CPU hashrate and accepted/rejected shares.
 
 ## Protocol and source
 

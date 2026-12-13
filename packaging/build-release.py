@@ -11,7 +11,7 @@ import tarfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '6.27.0-xls.1'
+VERSION = '6.27.0-xls.2'
 HIVE = VERSION.replace('-', '_')
 STAMP = 1797120000
 BASE = 'xmrig-xls-' + VERSION

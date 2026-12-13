@@ -98,6 +98,7 @@ private:
     XlsState m_xlsState = XlsState::Off;
     int64_t m_xlsRequest = 0;
     uint64_t m_xlsDeadline = 0;
+    bool isXlsPool() const;
     bool parseXls(const rapidjson::Value &doc);
     bool parseXlsJob(const rapidjson::Value &params);
     int64_t submitXls(const JobResult &result);
