@@ -96,7 +96,13 @@ bool xmrig::DnsUvBackend::resolve(const String &host)
     m_req = std::make_shared<uv_getaddrinfo_t>();
     m_req->data = getStorage().ptr(m_key);
 
-    m_status = uv_getaddrinfo(uv_default_loop(), m_req.get(), DnsUvBackend::onResolved, host.data(), nullptr, &hints);
+    // "ip_version": 4 must avoid the parallel AAAA lookup itself. On some
+    // HiveOS resolvers, filtering the results after getaddrinfo can hang.
+    auto requestHints = hints;
+    if (m_ai_family == AF_INET) {
+        requestHints.ai_family = AF_INET;
+    }
+    m_status = uv_getaddrinfo(uv_default_loop(), m_req.get(), DnsUvBackend::onResolved, host.data(), nullptr, &requestHints);
 
     return m_status == 0;
 }

@@ -184,6 +184,10 @@ int64_t xmrig::Client::submit(const JobResult &result)
     }
 #   endif
 
+    if (m_xlsState != XlsState::Off) {
+        return submitXls(result);
+    }
+
     if (result.diff == 0) {
         close();
 
@@ -301,6 +305,12 @@ void xmrig::Client::deleteLater()
 void xmrig::Client::tick(uint64_t now)
 {
     if (m_state == ConnectedState) {
+        if (m_xlsState != XlsState::Off &&
+            (now > m_xlsDeadline || (!m_results.empty() && now > m_results.begin()->second.startedAt() + 30000))) {
+            LOG_WARN("%s XLS pool timeout", tag());
+            close();
+            return;
+        }
         if (m_expire && now > m_expire) {
             LOG_DEBUG_ERR("[%s] timeout", url());
             close();
@@ -587,11 +597,12 @@ void xmrig::Client::connect(const sockaddr *addr)
     uv_tcp_init(uv_default_loop(), m_socket);
     uv_tcp_nodelay(m_socket, 1);
 
-    if (Platform::hasKeepalive()) {
-        uv_tcp_keepalive(m_socket, 1, 60);
+    // Synchronous libuv failures do not invoke onConnect. Complete the
+    // request immediately so that retries and alternate pools still work.
+    const int status = uv_tcp_connect(req, m_socket, addr, onConnect);
+    if (status < 0) {
+        onConnect(req, status);
     }
-
-    uv_tcp_connect(req, m_socket, addr, onConnect);
 }
 
 
@@ -636,6 +647,12 @@ void xmrig::Client::login()
 {
     using namespace rapidjson;
     m_results.clear();
+    m_xlsState = XlsState::Off;
+    if (m_pool.coin() == Coin::SCRUPLE ||
+        (m_user.data() && (strncasecmp(m_user.data(), "xsl1p", 5) == 0 || strncasecmp(m_user.data(), "xsl1z", 5) == 0))) {
+        loginXls();
+        return;
+    }
 
     Document doc(kObjectType);
     auto &allocator = doc.GetAllocator();
@@ -697,6 +714,14 @@ void xmrig::Client::parse(char *line, size_t len)
     }
 
     if (!doc.IsObject()) {
+        return;
+    }
+
+    if (m_xlsState != XlsState::Off) {
+        if (!parseXls(doc)) {
+            LOG_ERR("%s invalid XLS response or job", tag());
+            close();
+        }
         return;
     }
 
@@ -870,6 +895,14 @@ void xmrig::Client::parseResponse(int64_t id, const rapidjson::Value &result, co
 
 void xmrig::Client::ping()
 {
+    if (m_xlsState != XlsState::Off) {
+        rapidjson::Document request(rapidjson::kObjectType);
+        rapidjson::Value args(rapidjson::kArrayType);
+        JsonRequest::create(request, m_sequence, "mining.ping", args);
+        send(request);
+        return;
+    }
+
     send(snprintf(m_sendBuf.data(), m_sendBuf.size(), "{\"id\":%" PRId64 ",\"jsonrpc\":\"2.0\",\"method\":\"keepalived\",\"params\":{\"id\":\"%s\"}}\n", m_sequence, m_rpcId.data()));
 }
 
@@ -1053,6 +1086,14 @@ void xmrig::Client::onConnect(uv_connect_t *req, int status)
         return;
     }
 
+    // Keepalive is optional. Applying it before the socket exists can make
+    // the entire connection fail on platforms without the TCP idle tunables.
+    if (Platform::hasKeepalive()) {
+        const int rc = uv_tcp_keepalive(client->m_socket, 1, 60);
+        if (rc < 0) {
+            LOG_DEBUG_ERR("[%s] keepalive unavailable: %s", client->url(), uv_strerror(rc));
+        }
+    }
     client->setState(ConnectedState);
 
     uv_read_start(client->stream(), NetBuffer::onAlloc, onRead);

@@ -1,7 +1,7 @@
 {
-  "name": "xmrig",
-  "version": "3.0.0",
-  "description": "RandomX, CryptoNight and Argon2 miner",
+  "name": "xmrig-xls",
+  "version": "6.27.0-xls.1",
+  "description": "XMRig-XLS CPU miner for Scruple on InnovPool",
   "main": "index.js",
   "directories": {
     "doc": "doc"
@@ -11,13 +11,14 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/xmrig/xmrig.git"
+    "url": "git+https://github.com/getrigeos/xmrig-xls.git"
   },
   "keywords": [],
   "author": "",
-  "license": "GPLv3",
+  "license": "GPL-3.0-or-later",
   "bugs": {
-    "url": "https://github.com/xmrig/xmrig/issues"
+    "url": "https://github.com/getrigeos/xmrig-xls/issues"
   },
-  "homepage": "https://github.com/xmrig/xmrig#readme"
+  "homepage": "https://github.com/getrigeos/xmrig-xls",
+  "private": true
 }

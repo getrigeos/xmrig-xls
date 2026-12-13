@@ -51,8 +51,9 @@ public:
         clientId(job.clientId()),
         jobId(job.id()),
         backend(job.backend()),
-        nonce(nonce),
-        diff(job.diff())
+        nonce(job.xls().nonce(nonce)),
+        diff(job.diff()),
+        m_xls(job.xls().enabled)
     {
         memcpy(m_result, result, sizeof(m_result));
 
@@ -88,7 +89,14 @@ public:
     }
 
     inline const uint8_t *result() const     { return m_result; }
-    inline uint64_t actualDiff() const       { return Job::toDiff(reinterpret_cast<const uint64_t*>(m_result)[3]); }
+    inline uint64_t actualDiff() const
+    {
+        if (m_xls) {
+            const uint64_t head = XlsWork::readBE(m_result);
+            return head ? Job::toDiff(head) : UINT64_MAX;
+        }
+        return Job::toDiff(reinterpret_cast<const uint64_t*>(m_result)[3]);
+    }
     inline uint8_t *result()                 { return m_result; }
     inline const uint8_t *headerHash() const { return m_headerHash; }
     inline const uint8_t *mixHash() const    { return m_mixHash; }
@@ -111,6 +119,7 @@ private:
 
     uint8_t m_extraData[RANDOMX_HASH_SIZE * 2] = { 0 };
 
+    bool m_xls = false;
     bool m_hasMinerSignature = false;
     bool m_hasCommitment = false;
 };

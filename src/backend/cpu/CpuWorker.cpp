@@ -364,7 +364,7 @@ void xmrig::CpuWorker<N>::start()
                     else
 #                   endif
 
-                    if (value < job.target()) {
+                    if (job.xls().enabled ? job.xls().accepts(m_hash + (i * 32)) : value < job.target()) {
                         uint8_t* extra_data = nullptr;
 
                         if (job.algorithm().family() == Algorithm::RANDOM_X) {

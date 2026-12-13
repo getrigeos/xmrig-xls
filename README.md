@@ -1,38 +1,51 @@
-# XMRig
+# XMRig-XLS
 
-[![Github All Releases](https://img.shields.io/github/downloads/xmrig/xmrig/total.svg)](https://github.com/xmrig/xmrig/releases)
-[![GitHub release](https://img.shields.io/github/release/xmrig/xmrig/all.svg)](https://github.com/xmrig/xmrig/releases)
-[![GitHub Release Date](https://img.shields.io/github/release-date/xmrig/xmrig.svg)](https://github.com/xmrig/xmrig/releases)
-[![GitHub license](https://img.shields.io/github/license/xmrig/xmrig.svg)](https://github.com/xmrig/xmrig/blob/master/LICENSE)
-[![GitHub stars](https://img.shields.io/github/stars/xmrig/xmrig.svg)](https://github.com/xmrig/xmrig/stargazers)
-[![GitHub forks](https://img.shields.io/github/forks/xmrig/xmrig.svg)](https://github.com/xmrig/xmrig/network)
+A CPU miner for Scruple on InnovPool, based on [XMRig 6.27.0](https://github.com/xmrig/xmrig/tree/v6.27.0).
+InnovPool labels the miner and pool **XLS**. The network asset and wallet use **XSL**.
 
-XMRig is a high performance, open source, cross platform RandomX, KawPow, CryptoNight and [GhostRider](https://github.com/xmrig/xmrig/tree/master/src/crypto/ghostrider#readme) unified CPU/GPU miner and [RandomX benchmark](https://xmrig.com/benchmark). Official binaries are available for Windows, Linux, macOS and FreeBSD.
+[Download v6.27.0-xls.1](https://github.com/getrigeos/xmrig-xls/releases/tag/v6.27.0-xls.1) · [Start mining](https://xls.innovpool.com/#start) · [Alternate site](https://xls.innovlab.cc/#start) · [Build and tests](docs/xls/build.md)
 
-## Mining backends
-- **CPU** (x86/x64/ARMv7/ARMv8/RISC-V)
-- **OpenCL** for AMD GPUs.
-- **CUDA** for NVIDIA GPUs via external [CUDA plugin](https://github.com/xmrig/xmrig-cuda).
+## Quick start
 
-## Download
-* **[Binary releases](https://github.com/xmrig/xmrig/releases)**
-* **[Build from source](https://xmrig.com/docs/miner/build)**
+Choose a package from the release and compare its SHA-256 hash with `SHA256SUMS.txt`. Linux requires x86-64 and glibc 2.29 or later. Windows x64 is packaged without a kernel driver. The public build keeps the upstream 1% developer donation. Pool fees are separate and shown on the pool site.
 
-## Usage
-The preferred way to configure the miner is the [JSON config file](https://xmrig.com/docs/miner/config) as it is more flexible and human friendly. The [command line interface](https://xmrig.com/docs/miner/command-line-options) does not cover all features, such as mining profiles for different algorithms. Important options can be changed during runtime without miner restart by editing the config file or executing [API](https://xmrig.com/docs/miner/api) calls.
+Replace `YOUR_XSL_ADDRESS` with the public mainnet address from your own wallet. Valid addresses start with `xsl1p` or `xsl1z`. Never give a miner a private key or recovery phrase.
 
-* **[Wizard](https://xmrig.com/wizard)** helps you create initial configuration for the miner.
-* **[Workers](http://workers.xmrig.info)** helps manage your miners via HTTP API.
+### Linux
 
-## Donations
-* Default donation 1% (1 minute in 100 minutes) can be increased via option `donate-level` or disabled in source code.
-* XMR: `48edfHu7V9Z84YzzMa6fUueoELZ9ZRXq9VetWzYGzKt52XU5xvqgzYnDK9URnRoJMk1j8nLwEVsaSWJ4fhdUyZijBGUicoD`
+```sh
+./xmrig-xls -4 -o stratum+ssl://fast-hk1.innovpool.com:24043 --coin=xls -u YOUR_XSL_ADDRESS.rig1 -p x -k
+```
 
-## Developers
-* **[xmrig](https://github.com/xmrig)**
-* **[sech1](https://github.com/SChernykh)**
+### Windows PowerShell
 
-## Contacts
-* support@xmrig.com
-* [reddit](https://www.reddit.com/user/XMRig/)
-* [twitter](https://twitter.com/xmrig_dev)
+```powershell
+.\xmrig-xls.exe -4 -o stratum+ssl://fast-hk1.innovpool.com:24043 --coin=xls -u YOUR_XSL_ADDRESS.rig1 -p x -k
+```
+
+To use automatic failover, edit every wallet placeholder in one of the four example JSON files. For example, run `./xmrig-xls -c example-pplns.innovpool.com.json` on Linux. The examples use the same payout mode for every backup. The miner chooses CPU threads automatically. Use `-t 8` to set a limit or `--randomx-mode=light` on memory-constrained machines. For sustained performance compare the 15-minute local rate with accepted pool work over a longer window.
+
+## Pool endpoints
+
+| Mode | TLS | TCP |
+| --- | --- | --- |
+| PPLNS | stratum+ssl://fast-hk1.innovpool.com:24043 | stratum+tcp://fast-hk1.innovpool.com:24033 |
+| SOLO | stratum+ssl://fast-hk1.innovpool.com:24044 | stratum+tcp://fast-hk1.innovpool.com:24034 |
+| PPLNS | stratum+ssl://fast-hk1.innovlab.cc:24043 | stratum+tcp://fast-hk1.innovlab.cc:24033 |
+| SOLO | stratum+ssl://fast-hk1.innovlab.cc:24044 | stratum+tcp://fast-hk1.innovlab.cc:24034 |
+
+The [command generator](https://xls.innovpool.com/#start) lists the other regions. Use the dedicated SOLO ports for SOLO, including all backups. Set the password field to `x`. TLS encrypts traffic. XMRig also supports pinning the expected certificate with `--tls-fingerprint`.
+
+## HiveOS
+
+1. In the [pool guide](https://xls.innovpool.com/#start), select the payout mode, region and transport. Copy the HiveOS flight sheet or download its JSON file.
+2. In HiveOS open Flight Sheets, use **Import from Clipboard** or the file import option, select a wallet for XLS with your XSL mainnet address, save and apply the sheet to a rig.
+3. Check the worker name and accepted shares. The template uses `%WAL%.%WORKER_NAME%`. No wallet ID is embedded in the template.
+
+For manual installation select Custom, miner name `xmrig-xls`, algorithm `randomx`, password `x` and the [HiveOS package](https://github.com/getrigeos/xmrig-xls/releases/download/v6.27.0-xls.1/xmrig-xls-6.27.0_xls.1.tar.gz). Put one pool URL per line. Use the same payout mode throughout. Leave extra configuration empty for automatic CPU detection. Supported overrides include `--threads=8`, `--cpu-max-threads-hint=75`, `--randomx-mode=light`, `--no-huge-pages`, `--randomx-no-numa` and `--randomx-wrmsr=-1`. The monitoring API is restricted to 127.0.0.1 on port 17888. HiveOS reports aggregate CPU hashrate and accepted/rejected shares.
+
+## Protocol and source
+
+The miner supports the InnovPool Scruple Stratum protocol, including a 32-byte seed, 85-byte block header, 64-bit little-endian nonce, aligned job-specific ranges of 2³² nonces and a full 256-bit big-endian target. It verifies the compact network target and share difficulty before starting work. It uses XMRig's native RandomX CPU kernel. Select `--coin=xls`, `--coin=xsl` or `-a rx/0` with a Scruple address. The official wallet's WebSocket URL belongs to its native client.
+
+The release source is available under [GPL-3.0-or-later](LICENSE). Copyright belongs to XMRig contributors and contributors to this fork. See [upstream](https://github.com/xmrig/xmrig) and [Scruple](https://github.com/scruple-money/scruple) for the original projects. The source package includes the build recipe and protocol tests.

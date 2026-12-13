@@ -55,6 +55,7 @@ static const CoinInfo coinInfo[] = {
     { Algorithm::RX_0,            "ZEPH",     "Zephyr",       120,    1000000000000,  BLUE_BG_BOLD(   WHITE_BOLD_S " zephyr  ") },
     { Algorithm::RX_0,            "Townforge","Townforge",    30,     100000000,      MAGENTA_BG_BOLD(WHITE_BOLD_S " townforge ") },
     { Algorithm::RX_YADA,         "YDA",      "YadaCoin",     120,    100000000,      BLUE_BG_BOLD(   WHITE_BOLD_S " yada    ") },
+    { Algorithm::RX_0,            "XLS",      "Scruple",      300,    100000000,      BLUE_BG_BOLD(   WHITE_BOLD_S " scruple ") },
 };
 
 
@@ -127,6 +128,11 @@ xmrig::Coin::Id xmrig::Coin::parse(const char *name)
 {
     if (name == nullptr || strlen(name) < 3) {
         return INVALID;
+    }
+
+    // The pool uses XLS. XSL denotes the same asset on the network.
+    if (strcasecmp(name, "XSL") == 0) {
+        return SCRUPLE;
     }
 
     for (uint32_t i = 1; i < MAX; ++i) {

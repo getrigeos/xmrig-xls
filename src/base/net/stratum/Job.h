@@ -32,6 +32,7 @@
 
 #include "base/crypto/Algorithm.h"
 #include "base/tools/Buffer.h"
+#include "base/net/stratum/XlsWork.h"
 #include "base/tools/String.h"
 
 
@@ -58,6 +59,8 @@ public:
 
     bool isEqual(const Job &other) const;
     bool isEqualBlob(const Job &other) const;
+    inline const XlsWork &xls() const { return m_xls; }
+    inline void setXls(const XlsWork &work) { m_xls = work; }
     bool setBlob(const char *blob);
     bool setSeedHash(const char *hash);
     bool setTarget(const char *target);
@@ -147,6 +150,7 @@ private:
     void copy(const Job &other);
     void move(Job &&other);
 
+    XlsWork m_xls;
     Algorithm m_algorithm;
     bool m_nicehash     = false;
     Buffer m_seed;

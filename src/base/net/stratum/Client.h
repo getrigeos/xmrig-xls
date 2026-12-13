@@ -94,6 +94,15 @@ protected:
     virtual void onClose();
 
 private:
+    enum class XlsState : uint8_t { Off, Subscribe, Authorize, AwaitJob, Mining };
+    XlsState m_xlsState = XlsState::Off;
+    int64_t m_xlsRequest = 0;
+    uint64_t m_xlsDeadline = 0;
+    bool parseXls(const rapidjson::Value &doc);
+    bool parseXlsJob(const rapidjson::Value &params);
+    int64_t submitXls(const JobResult &result);
+    void loginXls();
+
     class Socks5;
     class Tls;
 

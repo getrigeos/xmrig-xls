@@ -46,7 +46,7 @@ xmrig::Job::Job(bool nicehash, const Algorithm &algorithm, const String &clientI
 
 bool xmrig::Job::isEqual(const Job &other) const
 {
-    return m_id == other.m_id && m_clientId == other.m_clientId && isEqualBlob(other) && m_target == other.m_target;
+    return m_id == other.m_id && m_clientId == other.m_clientId && isEqualBlob(other) && m_target == other.m_target && m_xls == other.m_xls;
 }
 
 
@@ -154,6 +154,10 @@ bool xmrig::Job::setTarget(const char *target)
 
 size_t xmrig::Job::nonceOffset() const
 {
+    if (m_xls.enabled) {
+        return XlsWork::kNonceOffset;
+    }
+
     switch (algorithm().family()) {
     case Algorithm::KAWPOW:
         return 32;
@@ -239,6 +243,7 @@ void xmrig::Job::copy(const Job &other)
     m_diff       = other.m_diff;
     m_height     = other.m_height;
     m_target     = other.m_target;
+    m_xls        = other.m_xls;
     m_index      = other.m_index;
     m_seed       = other.m_seed;
     m_extraNonce = other.m_extraNonce;
@@ -291,6 +296,7 @@ void xmrig::Job::move(Job &&other)
     m_diff       = other.m_diff;
     m_height     = other.m_height;
     m_target     = other.m_target;
+    m_xls        = other.m_xls;
     m_index      = other.m_index;
     m_seed       = std::move(other.m_seed);
     m_extraNonce = std::move(other.m_extraNonce);
