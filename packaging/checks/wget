@@ -1,0 +1,11 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Accept the URL -O OUTPUT convention of the pinned XMRig dependency scripts.
+set -eu
+test "$#" = 3 && test "$2" = -O || exit 2
+case "$1" in https://*) ;; *) exit 2;; esac
+archive=${1##*/}
+expected=$(awk -v f="$archive" '$2 == f { print $1 }' "$XMRIG_SHA256")
+test "${#expected}" = 64
+"$XMRIG_WGET" --https-only "$1" -O "$3"
+printf '%s  %s\n' "$expected" "$3" | sha256sum -c -

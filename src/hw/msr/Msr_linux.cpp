@@ -30,7 +30,6 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <fstream>
-#include <string>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -57,16 +56,7 @@ public:
 private:
     inline bool msr_allow_writes()
     {
-        // Read-only sysfs is typical for a systemd worker with kernel tunable
-        // protection. A pre-enabled driver requires no global parameter write.
-        const char *path = "/sys/module/msr/parameters/allow_writes";
-        std::ifstream state(path);
-        std::string enabled;
-        if (state >> enabled && enabled == "on") {
-            return true;
-        }
-
-        std::ofstream file(path, std::ios::out | std::ios::binary | std::ios::trunc);
+        std::ofstream file("/sys/module/msr/parameters/allow_writes", std::ios::out | std::ios::binary | std::ios::trunc);
         if (file.is_open()) {
             file << "on";
         }

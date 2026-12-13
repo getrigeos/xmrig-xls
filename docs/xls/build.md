@@ -1,41 +1,66 @@
 # Building XMRig-XLS
 
-The base is [XMRig v6.27.0](https://github.com/xmrig/xmrig/tree/be97bc8f864fdd94b1c336c8ee62136578f0b080). Use a Linux x86-64 build host with Git, GCC, G++, make, binutils, CMake 3.20+, Perl, Python 3, curl and standard GNU tools. The Windows target uses a MinGW-w64 x86-64 POSIX cross compiler, including windres.
+The reference is [XMRig v6.27.0](https://github.com/xmrig/xmrig/tree/be97bc8f864fdd94b1c336c8ee62136578f0b080). This project maintains the XLS protocol in the public [getrigeos/xmrig-xls](https://github.com/getrigeos/xmrig-xls) fork. The reference CPU profile selection, cache detection, RandomX kernel, MSR implementation, compiler flags, dependency scripts and developer donation are unchanged. The CPU worker checks XLS results against the 256-bit Scruple target. GPU backends are disabled because XLS work validation is implemented for CPU workers. The Windows package omits MSR support and kernel drivers.
 
-## Build
+Use a clean checkout for each target. The packaging wrapper delegates to the original CMake project, takes the version from the repo and never uses `-march=native`. Dependencies are libuv 1.53.0, hwloc 2.15.0 and OpenSSL 3.5.9.
+
+| Release target | Build environment | Runtime checks |
+| --- | --- | --- |
+| `linux-static-x64` | Alpine 3.23, GCC 15.2.0, musl, `BUILD_STATIC=ON` | No dynamic loader or `NEEDED` libraries. Also used by HiveOS. |
+| `jammy-x64` | Ubuntu 22.04, GCC 11.4.0 | Native Linux |
+| `noble-x64` | Ubuntu 24.04, GCC 13.3.0 | Native Linux |
+| `resolute-x64` | Ubuntu 26.04, GCC 15.2.0 | Native Linux |
+| `windows-gcc-x64` | MSYS2 UCRT64 GCC 16.2.0 Rev6, MinGW Makefiles | Wine x64. No native Windows run. |
+| `macos-arm64` | Apple Clang 16, macOS SDK 15.2, deployment target 11 | Apple silicon |
+| `macos-x64` | Apple Clang 16, macOS SDK 15.2, deployment target 11 | Cross-compiled. Architecture, linked libraries and ad-hoc signature checked. |
+
+This release does not include MSVC, Windows ARM64 or FreeBSD binaries. The [upstream downloads](https://xmrig.com/download) are reference builds for these comparisons. Only XMRig-XLS understands the InnovPool XLS job format.
+
+## Linux
+
+Install Bash, Git, CMake, GCC, G++, make, binutils, Perl, Python 3, GNU wget, coreutils, autotools and Linux development headers. Follow the [upstream Linux instructions](https://xmrig.com/docs/miner/build/ubuntu). Run the following in the matching Linux distribution.
 
 ```sh
-git clone --branch v6.27.0-xls.2 https://github.com/getrigeos/xmrig-xls.git
+git clone --branch v6.27.0-xls.3 https://github.com/getrigeos/xmrig-xls.git
 cd xmrig-xls
-bash packaging/build.sh linux
-bash packaging/build.sh windows
+bash packaging/build.sh linux-static
 ```
 
-The script checks the downloaded archives against `packaging/dependencies.sha256`. It builds libuv 1.53.0, hwloc 2.15.0 and OpenSSL 3.5.9 from source, then links their static libraries. CUDA, OpenCL, KawPow, GhostRider and the embedded default configuration are disabled. The public source keeps upstream's default and minimum 1% developer donation. Windows builds omit MSR driver support.
+Use `jammy`, `noble` or `resolute` instead of `linux-static` for native Ubuntu builds. The wrapper runs the original `scripts/build_deps.sh` with a download helper that verifies each archive against `packaging/dependencies.sha256`. For offline builds, set `XMRIG_DEPS` to the absolute path to the resulting `scripts/deps`. The release was built from verified archives cached in isolated build environments.
 
-Linux release binaries were built with GCC 9.3 and an Ubuntu 20.04 sysroot. Use a compatible native toolchain or export `CC` and `CXX` pointing to compiler wrappers with the matching sysroot, then set `XLS_SYSROOT` for CMake. Building against a newer libc may increase the system requirement. The Windows release uses MinGW-w64 GCC 13 POSIX. Outputs are under `build/xls/linux/client` and `build/xls/windows/client`.
+## Windows and macOS
+
+Use [XMRig's Windows build instructions](https://xmrig.com/docs/miner/build/windows) with UCRT64 GCC, mingw32-make and CMake. The release used the Windows compiler and CMake under Wine. On macOS, use the Xcode command line tools, Git, Bash and CMake. Both platforms use [xmrig-deps](https://github.com/xmrig/xmrig-deps/tree/17c82cb8c06074497f371ec2045364783f2053ba), pinned to the release-era commit. Set `XMRIG_DEPS_REPO` to an existing clean checkout of that revision to skip the download.
+
+```sh
+# Windows, in an MSYS2 UCRT64 shell
+bash packaging/build.sh windows-gcc-x64
+# macOS
+bash packaging/build.sh macos-arm64
+bash packaging/build.sh macos-x64
+```
 
 ## Test
 
 ```sh
-XMRIG_XLS="$PWD/build/xls/linux/client/xmrig-xls" python3 -B tests/xls/test_xls.py
+export XMRIG_XLS="$PWD/build/xls/linux-static/xmrig-xls"
+python3 -B tests/xls/test_xls.py -v
+python3 -B tests/xls/compare_profiles.py /path/to/reference/xmrig "$XMRIG_XLS"
 ```
 
-Use a host with the OpenSSL command line and Python SSL support. The loopback TLS test verifies the requested server name and accepts a trusted local certificate. Both an untrusted issuer and a different hostname must fail before subscription.
-
-The test suite compares the miner's target calculation to Python integers, checks interval boundaries and malformed jobs, validates both wallet types, and checks HiveOS payout modes, telemetry and backups. The loopback fixture uses a synthetic address, a local TCP socket and one CPU thread. It requires the Linux binary. Omitting `XMRIG_XLS` skips the loopback case.
+The loopback tests require Python 3 with SSL, a C++ compiler and the OpenSSL command line. They exercise certificate identity, SNI, target arithmetic, nonce ranges, HiveOS and a real CPU submission. Set `XMRIG_XLS` or the binary tests are skipped. The profile test compares the saved `rx` thread list with the matching official static or Ubuntu binary. It opens a loopback socket and never sends a real job. Ten synthetic hwloc layouts supplement the local host. Use hardware for benchmarking.
 
 ## Package
 
+Copy each executable into a directory named for the release target in the table. Pass a dependency source directory with the unmodified license files from all three libraries.
+
 ```sh
-python3 -B packaging/build-release.py \
-  --linux build/xls/linux/client/xmrig-xls \
-  --windows build/xls/windows/client/xmrig-xls.exe \
-  --deps build/xls/linux --out build/xls/release
-(cd build/xls/release && sha256sum -c SHA256SUMS.txt)
+python3 -B packaging/build-release.py --input dist --deps scripts/build --out release
+(cd release && sha256sum -c SHA256SUMS)
+python3 -B tests/xls/check_release.py release
 ```
 
-The HiveOS package uses `xmrig-xls-6.27.0_xls.2.tar.gz`. Its version segment has no hyphens because the HiveOS custom installer splits the archive name at the last hyphen. The extracted top-level directory and the Custom miner field are both `xmrig-xls`. See the [HiveOS custom miner interface](https://github.com/minershive/hiveos-linux/blob/master/hive/miners/custom/README.md).
+The desktop packages include a versioned directory, `config.json`, executable, license files, README, examples and `SHA256SUMS`. The CPU and RandomX fields come from `src/config.json`. Only the pool entries are replaced. Check hashes before editing or starting the miner, which can save an automatic CPU profile. The [HiveOS Custom miner](https://github.com/minershive/hiveos-linux/blob/master/hive/miners/custom/README.md) archive has a fixed top-level directory `xmrig-xls` and a version without hyphens. HiveOS supplies its own configuration.
 
 ## Protocol
 

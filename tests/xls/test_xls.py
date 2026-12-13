@@ -81,7 +81,7 @@ class HiveTests(unittest.TestCase):
                         hive.configure(dict(env, WAL=fixture_address(version)[:-1] + 'b'))
 
     def test_agent(self):
-        khs, stats = hive.hive_sample(dict(version='6.27.0-xls.2', algo='rx/0', uptime=9,
+        khs, stats = hive.hive_sample(dict(version='6.27.0-xls.3', algo='rx/0', uptime=9,
                                             hashrate={'total': [76019.9]}, results={'shares_good': 7, 'shares_total': 8})).split(' ', 1)
         self.assertAlmostEqual(float(khs), 76.0199)
         self.assertEqual(json.loads(stats)['ar'], [7, 1])

@@ -1,54 +1,58 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Pack the public Linux, HiveOS and Windows releases without copying local configurations."""
+"""Package versioned CPU builds without reading any user configuration."""
 import argparse
+import gzip
 import hashlib
 import io
-import gzip
 import json
 from pathlib import Path
+import struct
 import tarfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '6.27.0-xls.2'
+VERSION = json.loads((ROOT / 'package.json').read_bytes())['version']
+BASE = 'xmrig-xls-' + VERSION
 HIVE = VERSION.replace('-', '_')
 STAMP = 1797120000
-BASE = 'xmrig-xls-' + VERSION
+LINUX = ('linux-static-x64', 'jammy-x64', 'noble-x64', 'resolute-x64')
+MAC = ('macos-arm64', 'macos-x64')
+WINDOWS = 'windows-gcc-x64'
+TARGETS = LINUX + MAC + (WINDOWS,)
 
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def sums(files, marker=' '):
+    return ''.join(digest(data) + ' ' + marker + name + '\n'
+                   for name, data in sorted(files.items())).encode('ascii')
+
+
 def example(domain, mode):
+    # In particular, keep the upstream randomx and cpu sections intact.
+    cfg = json.loads((ROOT / 'src/config.json').read_bytes())
+    ref = cfg['pools'][0]
     port = 24044 if mode == 'solo' else 24043
-    return (json.dumps({
-        'autosave': False, 'background': False,
-        'dns': {'ip_version': 4, 'ttl': 90},
-        'randomx': {'mode': 'auto', 'numa': True}, 'cpu': {'enabled': True, 'huge-pages': True},
-        'opencl': False, 'cuda': False, 'donate-level': 1, 'donate-over-proxy': 0,
-        'pools': [{'coin': 'XLS', 'url': '%s.%s:%d' % (host, domain, port), 'tls': True, 'sni': True,
-                   'user': 'YOUR_XSL_ADDRESS.rig1', 'pass': 'x', 'keepalive': True}
-                  for host in ('fast-hk1', 'fast-hk2', 'hk')],
-        'retries': 2, 'retry-pause': 2
-    }, indent=2) + '\n').encode()
+    cfg['pools'] = [dict(ref, coin='XLS', url='%s.%s:%d' % (host, domain, port), tls=True,
+                         sni=True, user='YOUR_XSL_ADDRESS.rig1', keepalive=True)
+                    for host in ('fast-hk1', 'fast-hk2', 'hk')]
+    return (json.dumps(cfg, indent=4) + '\n').encode()
 
 
-def tarball(files):
+def tarball(folder, files):
     buf = io.BytesIO()
     with gzip.GzipFile(filename='', fileobj=buf, mode='wb', mtime=STAMP, compresslevel=9) as gz:
         with tarfile.open(fileobj=gz, mode='w', format=tarfile.GNU_FORMAT) as archive:
-            folder = tarfile.TarInfo('xmrig-xls')
-            folder.mode = 0o755
-            folder.mtime = STAMP
-            folder.type = tarfile.DIRTYPE
-            archive.addfile(folder)
+            directory = tarfile.TarInfo(folder)
+            directory.type, directory.mode, directory.mtime = tarfile.DIRTYPE, 0o755, STAMP
+            archive.addfile(directory)
             for name, raw in sorted(files.items()):
-                item = tarfile.TarInfo('xmrig-xls/' + name)
+                item = tarfile.TarInfo(folder + '/' + name)
                 item.mode = 0o755 if name.endswith('.sh') or name == 'xmrig-xls' else 0o644
-                item.size = len(raw)
-                item.mtime = STAMP
+                item.size, item.mtime = len(raw), STAMP
                 archive.addfile(item, io.BytesIO(raw))
     return buf.getvalue()
 
@@ -57,50 +61,82 @@ def windows_zip(files):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, 'w') as archive:
         for name, raw in sorted(files.items()):
-            info = zipfile.ZipInfo('xmrig-xls/' + name, (2026, 12, 13, 0, 0, 0))
+            info = zipfile.ZipInfo(BASE + '/' + name, (2026, 12, 13, 0, 0, 0))
             info.external_attr = 0o100644 << 16
             info.compress_type = zipfile.ZIP_DEFLATED
             archive.writestr(info, raw)
     return buf.getvalue()
 
 
+def binary(root, target):
+    name = 'xmrig-xls.exe' if target == WINDOWS else 'xmrig-xls'
+    data = (root / target / name).read_bytes()
+    if target == WINDOWS:
+        pe = struct.unpack_from('<I', data, 60)[0]
+        ok = data.startswith(b'MZ') and data[pe:pe+6] == b'PE\0\0\x64\x86'
+    elif target in LINUX:
+        ok = data.startswith(b'\x7fELF\x02\x01') and data[18:20] == b'\x3e\x00'
+        off = struct.unpack_from('<Q', data, 32)[0]
+        size, count = struct.unpack_from('<HH', data, 54)
+        interp = any(struct.unpack_from('<I', data, off+i*size)[0] == 3 for i in range(count))
+        ok = ok and interp == (target != 'linux-static-x64')
+    else:
+        cpu = 0x0100000c if target.endswith('arm64') else 0x01000007
+        ok = struct.unpack_from('<II', data) == (0xfeedfacf, cpu)
+    if not ok or VERSION.encode() not in data:
+        raise ValueError('Invalid binary for ' + target)
+    return name, data
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--linux', type=Path, required=True)
-    parser.add_argument('--windows', type=Path, required=True)
-    parser.add_argument('--deps', type=Path, required=True, help='Directory containing unpacked dependency sources')
+    parser.add_argument('--input', type=Path, required=True, help='One subdirectory per release target')
+    parser.add_argument('--deps', type=Path, required=True, help='Unpacked libuv, hwloc and OpenSSL sources')
     parser.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
-    out = args.out
-    out.mkdir(exist_ok=True, parents=True)
-    linux, win = args.linux.read_bytes(), args.windows.read_bytes()
-    if not linux.startswith(b'\x7fELF\x02') or not win.startswith(b'MZ'):
-        raise SystemExit('Invalid platform binaries')
+    if ('"' + VERSION + '"') not in (ROOT/'src/version.h').read_text():
+        parser.error('Source version mismatch')
+    if any(('k%sDonateLevel = 1;' % k) not in (ROOT/'src/donate.h').read_text() for k in ('Default', 'Minimum')):
+        parser.error('Only the public build may be packaged')
+    if ('CUSTOM_VERSION=' + HIVE + '\n') not in (ROOT/'packaging/hiveos/h-manifest.conf').read_text():
+        parser.error('HiveOS version mismatch')
     files = {
         'LICENSE': (ROOT / 'LICENSE').read_bytes(),
         'README.md': (ROOT / 'README.md').read_bytes(),
         'LICENSE-hwloc.txt': (args.deps / 'hwloc-2.15.0/COPYING').read_bytes(),
         'LICENSE-libuv.txt': (args.deps / 'libuv-v1.53.0/LICENSE').read_bytes(),
-        'LICENSE-OpenSSL.txt': (args.deps / 'openssl-3.5.9/LICENSE.txt').read_bytes()
+        'LICENSE-OpenSSL.txt': (args.deps / 'openssl-3.5.9/LICENSE.txt').read_bytes(),
     }
     for domain in ('innovpool.com', 'innovlab.cc'):
         for mode in ('pplns', 'solo'):
             files['example-%s.%s.json' % (mode, domain)] = example(domain, mode)
-    posix = dict(files, **{'xmrig-xls': linux})
-    hive = posix.copy()
-    for name in ('h-manifest.conf', 'h-config.sh', 'h-run.sh', 'h-stats.sh', 'hive.py'):
-        hive[name] = (ROOT / 'packaging/hiveos' / name).read_bytes()
-    if ('CUSTOM_VERSION=' + HIVE + '\n').encode() not in hive['h-manifest.conf']:
-        raise SystemExit('HiveOS version mismatch')
-    artifacts = {
-        BASE + '-linux-x64.tar.gz': tarball(posix),
-        'xmrig-xls-' + HIVE + '.tar.gz': tarball(hive),
-        BASE + '-windows-x64.zip': windows_zip(dict(files, **{'xmrig-xls.exe': win}))
-    }
+    artifacts = {}
+    for target in TARGETS:
+        contents = files.copy()
+        name, raw = binary(args.input, target)
+        contents[name] = raw
+        contents['config.json'] = files['example-pplns.innovpool.com.json']
+        if target == WINDOWS:
+            for script, opts in [('start', '-c config.json'), ('benchmark_1M', '--bench=1M'),
+                                 ('benchmark_10M', '--bench=10M')]:
+                contents[script + '.cmd'] = ('@echo off\r\ncd /d "%~dp0"\r\nxmrig-xls.exe '
+                                             + opts + '\r\npause\r\n').encode('ascii')
+        contents['SHA256SUMS'] = sums(contents)
+        if target == WINDOWS:
+            artifacts[BASE + '-' + target + '.zip'] = windows_zip(contents)
+        else:
+            artifacts[BASE + '-' + target + '.tar.gz'] = tarball(BASE, contents)
+        if target == 'linux-static-x64':
+            # HiveOS expects an unversioned root and creates config.json itself.
+            hive = dict(files, **{name: raw})
+            for entry in ('h-manifest.conf', 'h-config.sh', 'h-run.sh', 'h-stats.sh', 'hive.py'):
+                hive[entry] = (ROOT / 'packaging/hiveos' / entry).read_bytes()
+            hive['SHA256SUMS'] = sums(hive)
+            artifacts['xmrig-xls-' + HIVE + '.tar.gz'] = tarball('xmrig-xls', hive)
+    args.out.mkdir(exist_ok=True, parents=True)
     for name, data in artifacts.items():
-        (out / name).write_bytes(data)
-    (out / 'SHA256SUMS.txt').write_text(''.join(
-        digest(raw) + '  ' + name + '\n' for name, raw in sorted(artifacts.items())), encoding='ascii')
+        (args.out / name).write_bytes(data)
+    (args.out / 'SHA256SUMS').write_bytes(sums(artifacts, '*'))
 
 
 if __name__ == '__main__':

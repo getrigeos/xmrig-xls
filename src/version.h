@@ -11,7 +11,7 @@
 #define APP_ID        "xmrig-xls"
 #define APP_NAME      "XMRig-XLS"
 #define APP_DESC      "XMRig-XLS / Scruple CPU miner"
-#define APP_VERSION   "6.27.0-xls.2"
+#define APP_VERSION   "6.27.0-xls.3"
 #define APP_DOMAIN    "xmrig.com"
 #define APP_SITE      "github.com/getrigeos/xmrig-xls"
 #define APP_COPYRIGHT "Copyright (C) 2016-2026 xmrig.com"
